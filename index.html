@@ -295,13 +295,15 @@ function viewProof(m){
  const a=sums(m);if(!a.length)return[msg(`No SKU-level stock and sales loaded for ${m} yet. Go to the <b>Data</b> tab and add the SKU file.`)];
  const s=a[a.length-1],p=a.length>1?a[a.length-2]:null,multi=new Set(a.map(x=>x.year)).size>1,labs=a.map(x=>wkLabel(x,multi)),out=[];
  const B=s.sub,pB=p&&p.sub,d=(x,y,pts=true)=>x!=null&&y!=null?dlt(x,y,pts).replace(/class="(up|dn)"/,'class=""'):'';
- const tone=(v,a,b)=>v==null?'':v<=a?'good':v<=b?'warn':'bad',starP=pc(s.star.u,s.star.onl),idleP=pc(s.idle.u,s.idle.wh),excP=pc(s.exc.u,s.net.st),pS=p?pc(p.star.u,p.star.onl):null,pI=p?pc(p.idle.u,p.idle.wh):null;
+ const tone=(v,a,b)=>v==null?'':v<=a?'good':v<=b?'warn':'bad',starP=pc(s.star.u,s.star.onl),idleP=pc(s.idle.sn,s.idle.sN),excP=pc(s.exc.u,s.net.st),pS=p?pc(p.star.u,p.star.onl):null,pI=p&&p.idle.sN?pc(p.idle.sn,p.idle.sN):null;
  const cards=[
   {l:'SFS the WH could have served',v:B?fp(subPct(B,'full')):'–',t:'',s:B?`Only ${fp(subPct(B,'full'))} of SFS $ was on SKUs the WH could fully cover. ${fp(subPct(B,'none'))} was on SKUs it held none of.`:'Needs the CKC/SFS report and the prior week SKU file.',dd:B&&pB?d(subPct(B,'full'),subPct(pB,'full')):''},
   {l:`Store cover (goal ${s.goal} wks)`,v:s.cover==null?'–':fx(s.cover)+' wks',t:tone(s.cover,s.goal*1.25,s.goal*2),s:`${fp(excP)} of store stock (${fn(s.exc.u)} units) is above goal cover.`,dd:p?d(s.cover,p.cover,false):''},
   {l:'Online short of stock',v:fp(starP),t:tone(starP,.2,.5),s:`of online units were on SKUs with no WH stock, while stores held ${fn(s.star.st)} units of them.`,dd:d(starP,pS)},
-  {l:'WH stock not selling online',v:fp(idleP),t:tone(idleP,.2,.5),s:`${fn(s.idle.u)} of ${fn(s.idle.wh)} WH units are on SKUs with no online sales in the window.`,dd:d(idleP,pI)}];
+  {l:'WH styles not selling online',v:fp(idleP),t:tone(idleP,.2,.5),s:s.idle.sN?`${fn(s.idle.sn)} of ${fn(s.idle.sN)} styles in the WH had no online sales in the window. They hold ${fn(s.idle.su)} of ${fn(s.idle.wh)} WH units (${fp(pc(s.idle.su,s.idle.wh))}).`:'Reload the SKU files to calculate by style.',dd:d(idleP,pI)}];
  const k=document.createElement('div');k.className='story';k.innerHTML=cards.map(c=>`<div class="sc ${c.t}"><div class="l">${c.l}</div><div class="v">${c.v}</div><div class="t">${c.s}</div><div class="d">${c.dd||'&nbsp;'}</div></div>`).join('');out.push(k);
+ if(s.stS&&s.idle.sN){const sp=pc(s.stS.n,s.stS.N),wp=pc(s.idle.sn,s.idle.sN),su=pc(s.stS.u,s.net.st),wu=pc(s.idle.su,s.idle.wh);
+  const cmp=document.createElement('div');cmp.className='card';cmp.innerHTML=`<h3>Styles not selling: stores vs WH (W${s.wk})</h3><div class="note">A style counts as not selling when none of its sizes sold in the window: in-store sales for store stock, online sales for WH stock.</div><table class="c"><thead><tr><th></th><th>Styles holding stock</th><th>Not selling</th><th>% of styles</th><th>% of units</th></tr></thead><tbody><tr><td>Stores (vs in-store sales)</td><td>${fn(s.stS.N)}</td><td>${fn(s.stS.n)}</td><td><b>${fp(sp)}</b></td><td>${fp(su)}</td></tr><tr><td>WH (vs online sales)</td><td>${fn(s.idle.sN)}</td><td>${fn(s.idle.sn)}</td><td><b>${fp(wp)}</b></td><td>${fp(wu)}</td></tr></tbody></table>`;out.push(cmp)}
  const ky=document.createElement('div');ky.className='key';ky.innerHTML=`W${s.wk}. Colour compares with your goals: <i style="background:var(--good)"></i>on goal <i style="background:var(--warn)"></i>watch <i style="background:var(--bad)"></i>well off goal. Click a store row below to drill in.`;out.push(ky);
  if(s.n<4)out.push(msg(`Rate of sale uses ${s.n} week${s.n>1?'s':''} of data so far (the goal window is 4). Cover and dead stock firm up as weeks are added.`));
  const g=document.createElement('div');g.className='grid';
@@ -436,9 +438,11 @@ async function derive(mkt){
  const S4=[],get4=i=>S4[i]||(S4[i]=(()=>{const m=new Map(),ss=new Map();for(let j=i-winN[i]+1;j<=i;j++)for(const[k,v]of LM[j]){const u=Math.max(0,v[1]);if(u){m.set(k,(m.get(k)||0)+u);const s=k.slice(0,k.indexOf('|'));ss.set(s,(ss.get(s)||0)+u)}}return{m,ss}})());
  for(let i=0;i<recs.length;i++){
   const r=recs[i],ex=EX[i],n=winN[i],{m:sm,ss:sst}=get4(i),gap=i>0&&n===1;
-  const onW=new Map();for(let j=i-n+1;j<=i;j++){const q=recs[j],e=EX[j];for(let k=0;k<q.sk.length;k++){if(e[k]||!q.on[k])continue;onW.set(q.sk[k],(onW.get(q.sk[k])||0)+q.on[k])}}
-  const net={st:0,m:0,x:0,h:0,b:0,sold:0,onl:0};let idle=0;
-  for(let k=0;k<r.sk.length;k++){if(ex[k])continue;net.st+=r.ss[k];net.m+=r.mn[k];net.x+=r.mc[k];net.h+=r.hd[k];net.b+=r.bt[k];net.sold+=r.sl[k];net.onl+=r.on[k];const wh=r.mn[k]+r.mc[k];if(wh>0&&!(onW.get(r.sk[k])>0))idle+=wh}
+  const onW=new Map(),onA=new Set();for(let j=i-n+1;j<=i;j++){const q=recs[j],e=EX[j];for(let k=0;k<q.sk.length;k++){if(e[k]||!q.on[k])continue;onW.set(q.sk[k],(onW.get(q.sk[k])||0)+q.on[k]);onA.add(q.ar[k])}}
+  const net={st:0,m:0,x:0,h:0,b:0,sold:0,onl:0};let idle=0,idS=0;const whA=new Set(),idA=new Set();
+  for(let k=0;k<r.sk.length;k++){if(ex[k])continue;net.st+=r.ss[k];net.m+=r.mn[k];net.x+=r.mc[k];net.h+=r.hd[k];net.b+=r.bt[k];net.sold+=r.sl[k];net.onl+=r.on[k];const wh=r.mn[k]+r.mc[k];if(wh>0){whA.add(r.ar[k]);if(!(onW.get(r.sk[k])>0))idle+=wh;if(!onA.has(r.ar[k])){idA.add(r.ar[k]);idS+=wh}}}
+  const sA=new Set();for(let j=i-n+1;j<=i;j++){const q=recs[j],e=EX[j];for(let t=0;t<q.L.s.length;t++){const k=q.L.k[t];if(!e[k]&&q.L.u[t]>0)sA.add(q.ar[k])}}
+  const stA=new Set(),dsA=new Set();let dsU=0;for(let k=0;k<r.sk.length;k++){if(ex[k]||!(r.ss[k]>0))continue;stA.add(r.ar[k]);if(!sA.has(r.ar[k])){dsA.add(r.ar[k]);dsU+=r.ss[k]}}
   let onlTot=0,starN=0,starU=0,starSt=0;
   for(const[sku,u]of onW){if(u<=0)continue;onlTot+=u;const k=IX[i].get(sku),wh=k===undefined?0:r.mn[k]+r.mc[k];if(wh<=0){starN++;starU+=u;if(k!==undefined)starSt+=r.ss[k]}}
   const stW=new Map();for(let j=i-n+1;j<=i;j++){const q=recs[j],e=EX[j];for(let k=0;k<q.sk.length;k++){if(e[k]||q.sl[k]<=0)continue;stW.set(q.sk[k],(stW.get(q.sk[k])||0)+q.sl[k])}}
@@ -466,7 +470,7 @@ async function derive(mkt){
   const zb=r.br.filter(b=>b.c==='z'&&b.cl!==0).sort((a,b)=>Math.abs(b.cl)-Math.abs(a.cl)).slice(0,4).map(b=>({b:b.b,u:b.cl}));
   const unk=r.ar.filter((a,k)=>!bm[a]&&(r.ss[k]||r.mn[k]||r.mc[k]||r.on[k])).length,repU=rep?sfsU+(rep.ckT?rep.ckT.u:0):null;
   const sum={mkt,year:r.year,wk:r.wk,n,goal,gap,net,cover:(()=>{let t=0;sst.forEach(v=>t+=v);return t>0?net.st/(t/n):null})(),
-   dead:{u:dead,lines:deadLines,tot:lines},exc:{u:exc},star:{n:starN,u:starU,onl:onlTot,st:starSt},idle:{u:idle,wh:net.m+net.x},stores:list,sub,src,ov,
+   dead:{u:dead,lines:deadLines,tot:lines},exc:{u:exc},star:{n:starN,u:starU,onl:onlTot,st:starSt},stS:{n:dsA.size,N:stA.size,u:dsU},idle:{u:idle,wh:net.m+net.x,sn:idA.size,sN:whA.size,su:idS},stores:list,sub,src,ov,
    dq:{rep:!!rep,repU,onl:net.onl,onlLow:repU!=null&&net.onl<repU,neg:r.neg,z:zb,unk,skus:r.sk.length,unmatched:[...unm].slice(0,6),noPrev:i>0&&gap,first:i===0}};
   await DB.put(`${mkt}|${r.year}|${r.wk}`,sum,'sum');S4[i-2]=null}
  for(const r of recs.slice(0,-5))await DB.del(`${r.mkt}|${r.year}|${r.wk}`,'sku')}
