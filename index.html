@@ -80,7 +80,7 @@ function aggregate(R,mkt,year){
  const cnt={};[...sfs,...ckc].forEach(r=>{if(r['Trading Week']!=null)cnt[r['Trading Week']]=(cnt[r['Trading Week']]||0)+1});
  const wk=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
  if(!wk)throw new Error('No Trading Week found in raw_SFS / raw_CKC');
- const sl={},cl={},bm={};
+ const sl={},cl={},bm={},ag={};
  const stores={},add=(o,r,k)=>{o.s+=N(r[S]);o.u+=N(r[U]);o.fp+=N(r['FP $']);o.md+=N(r['MD $'])};
  const st=n=>stores[n]||(stores[n]={s:0,u:0,fp:0,md:0,cs:0,cu:0,cmd:0,self:0,oth:0,blank:0,wh:0,sup:0,ss:0,smd:0});
  const storeSet=new Set([...sfs,...ckc].map(r=>r['Fulfilled Location']).filter(Boolean));
@@ -99,7 +99,7 @@ function aggregate(R,mkt,year){
   const a=art[r['Article Code']];if(a)a.cu+=u;else art[r['Article Code']]={b:r.Brand,f:r.Franchise,s:0,u:0,fp:0,md:0,cu:u}});
  const stock={};let sT={wh:0,ec:0,st:0};
  [...sfs,...ckc].forEach(r=>{if(r.Brand&&r['Article Code'])bm[r['Article Code']]=r.Brand});
- stk.forEach(r=>{const a=r['Article Code'];if(r.Brand&&a)bm[a]=r.Brand;const o=stock[a]||(stock[a]={wh:0,ec:0,st:0});o.wh+=N(r.LFWH);o.ec+=N(r.LFEC);o.st+=N(r.Store);sT.wh+=N(r.LFWH);sT.ec+=N(r.LFEC);sT.st+=N(r.Store)});
+ stk.forEach(r=>{const g=r['Ageing Bucket']??r['Aging Bucket'];if(g!=null&&r['SKU Code'])ag[r['SKU Code']]=String(g).trim()||'-';const a=r['Article Code'];if(r.Brand&&a)bm[a]=r.Brand;const o=stock[a]||(stock[a]={wh:0,ec:0,st:0});o.wh+=N(r.LFWH);o.ec+=N(r.LFEC);o.st+=N(r.Store);sT.wh+=N(r.LFWH);sT.ec+=N(r.LFEC);sT.st+=N(r.Store)});
  const av={s:0,md:0,n:0,s0:0,md0:0,noRec:0};
  Object.entries(art).forEach(([k,a])=>{if(!a.s)return;const s=stock[k];if(!s)av.noRec+=a.u;
   if(s&&s.wh>0){av.s+=a.s;av.md+=a.md;av.n++}else{av.s0+=a.s;av.md0+=a.md}});
@@ -107,7 +107,7 @@ function aggregate(R,mkt,year){
   return{a:k,f:a.f,b:a.b,u:a.u,s:a.s,md:a.md,on,wh:s.wh,ec:s.ec,st:s.st,cov:on?tot/on:null}});
  const frT=Object.entries(fr).sort((x,y)=>y[1].s-x[1].s).slice(0,60).map(([k,v])=>{const p=k.split('|');return{b:p[0],d:p[1],f:p[2],...v}});
  return{mkt,year,wk,order:ord.filter(o=>o['Order Type']).map(o=>({t:o['Order Type'],s:N(o[S]),fp:N(o['FP $']),md:N(o['MD $'])})),
-  stores,brands,depts,fr:frT,ckT,flows,stock:{...sT,av},top,sfsL:Object.values(sl),ckL:Object.values(cl),bm,loaded:new Date().toISOString()};
+  stores,brands,depts,fr:frT,ckT,flows,stock:{...sT,av},top,sfsL:Object.values(sl),ckL:Object.values(cl),bm,ag,loaded:new Date().toISOString()};
 }
 
 /* ============ helpers ============ */
@@ -325,6 +325,20 @@ function viewProof(m){
   <tr><td style="text-align:left">WH units on SKUs that sell nowhere</td><td>${fn(ov.whNone)}</td></tr></table>`;o2.append(k2);
   o2.append(chartCard('Both-channel SKUs the WH did not hold','% of SKUs selling online and in stores with no WH stock; % of store units on SKUs with no online sale','line',labs,[{name:'Both-channel SKUs, WH had none',color:cv('--c2'),vals:a.map(x=>x.ov?pc(x.ov.bothZero,x.ov.bothN):null)},{name:'Store units, no online sale',color:cv('--c1'),vals:a.map(x=>x.ov?pc(x.ov.stNoOn,x.ov.stU):null)}],{zero:1}));out.push(o2);
   out.push(tableCard(`Selling online and in stores, no WH stock (W${s.wk}): top 25 by online units`,'Same SKU sells online and in stores but the WH holds none. Store stock is what stores hold now.',[{k:'sku',l:'SKU'},{k:'b',l:'Brand'},{k:'on',l:'Online units',f:fn},{k:'st',l:'Store units',f:fn},{k:'stk',l:'Store stock',f:fn},{k:'wh',l:'WH',f:fn}],ov.top,{sort:'on',cls:'c'}))}
+
+ if(s.agm){const G=s.agm,AO=['0-1M','0-3M','3M-6M','6M-9M','9M-12M','12M+','Carry Over','Unknown'],CO=['0-4','4-8','8-12','12+'],mk2=(M,ord,lab)=>ord.filter(x=>M[x]).map(x=>{const o=M[x];return{o:100-ord.indexOf(x),k:lab(x),n:o.n,nw:o.nw,p:pc(o.nw,o.n),onNw:o.onNw,stNw:o.stNw,exNw:o.exNw}}),
+   cols=[{k:'k',l:''},{k:'n',l:'SKUs selling online',f:fn},{k:'nw',l:'No WH stock',f:fn},{k:'p',l:'% no WH',f:fp},{k:'onNw',l:'Online units (no WH)',f:fn},{k:'stNw',l:'Store stock on them',f:fn},{k:'exNw',l:'Of which above goal',f:fn}];
+  out.push(tableCard(`Selling online by ageing bracket (W${s.wk})`,'Ageing is the bucket from the report stock tab (0-1M is roughly the last 4 weeks of landed stock). Above goal = store units over goal cover at that SKU\'s in-store rate of sale.',cols,mk2(G.A,AO,x=>x),{sort:'o',cls:'c'}));
+  out.push(tableCard(`Selling online by network cover (W${s.wk})`,'Cover (wks) = (WH + store stock) / weekly online units over the window, as in the report. 0-4 = the network sells out of it within 4 weeks at the online rate.',cols,mk2(G.C,CO,x=>x+' wks'),{sort:'o',cls:'c'}));
+  const lc=document.createElement('div');lc.className='card';lc.style.gridColumn='1/-1';
+  lc.innerHTML=`<h3>Selling online, no WH stock: SKU list</h3><div class="note">Filter by ageing and online cover. Store cover = store stock / weekly in-store units. Sorted by store units above goal.</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0"><label>Ageing <select id="fa"><option value="">All</option>${AO.filter(x=>G.A[x]).map(x=>`<option>${x}</option>`).join('')}</select></label><label>Online cover <select id="fc"><option value="">All</option>${CO.map(x=>`<option value="${x}">${x} wks</option>`).join('')}</select></label><label><input type="checkbox" id="fe" checked> Store stock above goal only</label></div><div id="fl"></div>`;
+  const draw=()=>{const a=lc.querySelector('#fa').value,c=lc.querySelector('#fc').value,e=lc.querySelector('#fe').checked,
+    rows=G.rows.map(x=>({sku:x[0],a:x[1],b:x[2],age:x[3],on:x[4],stk:x[5],str:x[6],exc:x[7],oc:x[5]/x[4],sc:x[6]>0?x[5]/x[6]:null})).filter(x=>(!a||x.age===a)&&(!c||(x.oc<=4?'0-4':x.oc<=8?'4-8':x.oc<=12?'8-12':'12+')===c)&&(!e||x.exc>0)),
+    tot=rows.reduce((t,x)=>(t.exc+=x.exc,t.stk+=x.stk,t.on+=x.on,t),{exc:0,stk:0,on:0}),f=lc.querySelector('#fl');f.innerHTML='';
+   const sm=document.createElement('div');sm.className='note';sm.style.margin='4px 0 8px';sm.textContent=`${fn(rows.length)} SKUs, ${fn(tot.stk)} store units (${fn(tot.exc)} above goal), ${fx(tot.on)} online units a week. Showing the top 40.`;f.append(sm);
+   const t=tableCard('','',[{k:'sku',l:'SKU'},{k:'b',l:'Brand'},{k:'age',l:'Ageing'},{k:'on',l:'Online units/wk',f:v=>fx(v)},{k:'oc',l:'Online cover',f:v=>fx(v)},{k:'stk',l:'Store stock',f:fn},{k:'str',l:'In-store units/wk',f:v=>fx(v)},{k:'sc',l:'Store cover',f:v=>v==null?'no sales':fx(v)},{k:'exc',l:'Above goal',f:fn}],rows.sort((x,y)=>y.exc-x.exc).slice(0,40),{sort:'exc',cls:'c'});t.style.border='0';t.style.padding='0';f.append(t)};
+  lc.querySelectorAll('select,input').forEach(x=>x.onchange=draw);draw();out.push(lc)}
+ else if(s.ov)out.push(Object.assign(document.createElement('div'),{className:'card',innerHTML:'<h3>Ageing and cover view</h3><div class="note">Load the updated CKC/SFS report (stock tab with the Ageing Bucket column) for this market to see stock by ageing bracket and cover.</div>'}));
  const hasIn=s.stores.some(x=>x.implied!=null);
  out.push(tableCard(`Stores, W${s.wk}`,`Cover goal ${s.goal} wks. Above goal = units over goal cover. No sales = units on lines with no in-store sales in the window. ${hasIn?'Inbound (implied) = stock change + in-store units + SFS + CKC units out. Expected = goal cover less opening stock. Gap = implied less expected (it also nets off transfers out and returns). Over = gap of 50+ units and at least 1.25 weeks of that store sales, with cover above 1.5x the goal.':'Inbound columns need the prior week SKU file and this week\'s CKC/SFS report.'}`,
   [{k:'s',l:'Store'},{k:'stock',l:'Stock',f:fn},{k:'avg',l:'Avg wk sold',f:fn},{k:'cover',l:'Cover',h:r=>r.cover==null?'–':`<span class="${r.cover>s.goal*2?'hb':r.cover>s.goal*1.25?'hw':'hg'}" style="padding:2px 8px;border-radius:5px">${fx(r.cover)}</span>`},{k:'excess',l:'Above goal',f:fn},{k:'dead',l:'No sales',f:fn},{k:'wow',l:'WoW',f:v=>v==null?'–':(v>0?'+':'')+fn(v)},{k:'sfs',l:'SFS out',f:v=>v==null?'–':fn(v)},{k:'ck',l:'CKC out',f:v=>v==null?'–':fn(v)},{k:'implied',l:'Inbound',f:v=>v==null?'–':fn(v)},{k:'expected',l:'Expected',f:v=>v==null?'–':fn(v)},{k:'gap',l:'Gap',f:v=>v==null?'–':(v>0?'+':'')+fn(v)},{k:'inW',l:'Gap/wk sales',f:v=>v==null?'–':fx(v)},{k:'over',l:'Flag',h:r=>r.over?'<span class="pill md">Over</span>':''}],s.stores.map(x=>({...x,over:x.over?1:0})),{sort:'excess',cls:'c',onRow:r=>drill(r.s)}));
@@ -393,6 +407,7 @@ const empty=m=>{const d=document.createElement('div');d.className='msg';d.innerH
 const pick=()=>{const d=document.createElement('div');d.className='msg';d.textContent='Pick a single market (MY, SG or TH) for this view.';return d};
 
 async function ingest(R,mkt,year){const w=aggregate(R,mkt,year);const bm=w.bm;delete w.bm;
+ const ag=w.ag;delete w.ag;if(ag&&Object.keys(ag).length)await DB.put('age_'+mkt,ag,'cfg');
  await DB.put('brands',{...BRM(),...bm},'cfg');
  await DB.put(`${mkt}|${year}|${w.wk}`,w);DB.last=w;await derive(mkt)}
 /* ============ SKU-level stock and sales: import and derivation ============ */
@@ -452,6 +467,11 @@ async function derive(mkt){
   for(const[sku,u]of onW){if(u<=0)continue;ov.onU+=u;if((stW.get(sku)||0)>0)ov.onOnSt+=u}
   for(let k=0;k<r.sk.length;k++){if(ex[k])continue;const wh=r.mn[k]+r.mc[k];if(wh>0&&!(onW.get(r.sk[k])>0)&&!(stW.get(r.sk[k])>0))ov.whNone+=wh}
   ov.top.sort((a,b)=>b.on-a.on);ov.top=ov.top.slice(0,25);
+  let agm=null;if(i===recs.length-1){const AG=DB.S.cfg['age_'+mkt]||null;if(AG){const bk=(c)=>c<=4?'0-4':c<=8?'4-8':c<=12?'8-12':'12+',A={},C={},rows=[],ao=()=>({n:0,nw:0,onU:0,onNw:0,stNw:0,exNw:0});
+   for(let k=0;k<r.sk.length;k++){if(ex[k])continue;const sku=r.sk[k],on=onW.get(sku)||0;if(on<=0)continue;const wh=r.mn[k]+r.mc[k],stk=r.ss[k],onR=on/n,stR=(stW.get(sku)||0)/n,age=(AG[sku]||'-')==='-'?'Unknown':AG[sku],cv=(wh+stk)/onR,exc=Math.max(0,stk-goal*stR);
+    for(const[M,key]of[[A,age],[C,bk(cv)]]){const o=M[key]||(M[key]=ao());o.n++;o.onU+=on;if(wh<=0){o.nw++;o.onNw+=on;o.stNw+=stk;o.exNw+=exc}}
+    if(wh<=0)rows.push([sku,r.ar[k],bm[r.ar[k]]||'',age,+onR.toFixed(2),stk,+stR.toFixed(2),Math.round(exc)])}
+   agm={A,C,rows,has:Object.keys(AG).length}}}
   const stores={},o_=s=>stores[s]||(stores[s]={s,stock:0,sold:0,dead:0,excess:0,lines:0,deadLines:0});let dead=0,exc=0,lines=0,deadLines=0;
   for(let j=0;j<r.L.s.length;j++){const k=r.L.k[j];if(ex[k])continue;const c=r.L.c[j],s=r.stn[r.L.s[j]],o=o_(s);o.sold+=r.L.u[j];if(c<=0)continue;o.stock+=c;o.lines++;lines++;
    const q=sm.get(s+'|'+r.sk[k])||0;if(q===0){o.dead+=c;o.deadLines++;dead+=c;deadLines++}const e=Math.max(0,c-goal*q/n);o.excess+=e;exc+=e}
@@ -470,7 +490,7 @@ async function derive(mkt){
   const zb=r.br.filter(b=>b.c==='z'&&b.cl!==0).sort((a,b)=>Math.abs(b.cl)-Math.abs(a.cl)).slice(0,4).map(b=>({b:b.b,u:b.cl}));
   const unk=r.ar.filter((a,k)=>!bm[a]&&(r.ss[k]||r.mn[k]||r.mc[k]||r.on[k])).length,repU=rep?sfsU+(rep.ckT?rep.ckT.u:0):null;
   const sum={mkt,year:r.year,wk:r.wk,n,goal,gap,net,cover:(()=>{let t=0;sst.forEach(v=>t+=v);return t>0?net.st/(t/n):null})(),
-   dead:{u:dead,lines:deadLines,tot:lines},exc:{u:exc},star:{n:starN,u:starU,onl:onlTot,st:starSt},stS:{n:dsA.size,N:stA.size,u:dsU},idle:{u:idle,wh:net.m+net.x,sn:idA.size,sN:whA.size,su:idS},stores:list,sub,src,ov,
+   dead:{u:dead,lines:deadLines,tot:lines},exc:{u:exc},star:{n:starN,u:starU,onl:onlTot,st:starSt},stS:{n:dsA.size,N:stA.size,u:dsU},agm,idle:{u:idle,wh:net.m+net.x,sn:idA.size,sN:whA.size,su:idS},stores:list,sub,src,ov,
    dq:{rep:!!rep,repU,onl:net.onl,onlLow:repU!=null&&net.onl<repU,neg:r.neg,z:zb,unk,skus:r.sk.length,unmatched:[...unm].slice(0,6),noPrev:i>0&&gap,first:i===0}};
   await DB.put(`${mkt}|${r.year}|${r.wk}`,sum,'sum');S4[i-2]=null}
  for(const r of recs.slice(0,-5))await DB.del(`${r.mkt}|${r.year}|${r.wk}`,'sku')}
